@@ -902,6 +902,14 @@ struct TruncIntegerOperator {
 		if (precision < 0) {
 			//	Do all the arithmetic at higher precision
 			using POWERS_OF_TEN_CLASS = typename DecimalCastTraits<TA>::POWERS_OF_TEN_CLASS;
+			if constexpr (std::is_same<TA, uint64_t>::value) {
+				// UBIGINT fits one more power of ten than the signed lookup table.
+				constexpr int32_t max_exponent = NumericLimits<uint64_t>::Digits() - 1;
+				if (precision == -max_exponent) {
+					const auto divisor = Uhugeint::POWERS_OF_TEN[max_exponent].lower;
+					return input / divisor * divisor;
+				}
+			}
 			if (precision <= -POWERS_OF_TEN_CLASS::CACHED_POWERS_OF_TEN) {
 				return 0;
 			}
