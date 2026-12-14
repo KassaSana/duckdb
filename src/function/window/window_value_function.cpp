@@ -1388,7 +1388,7 @@ double LossyFillCast(hugeint_t val) {
 template <>
 double LossyFillCast(uhugeint_t val) {
 	double d;
-	(void)Hugeint::TryCast(val, d);
+	(void)Uhugeint::TryCast(val, d);
 	return d;
 }
 

@@ -2,6 +2,18 @@
 # description: Exercise FILL interpolation and extrapolation for each numeric physical type
 # group: [window]
 
+# Interpolate across the signed 128-bit boundary with exactly representable order keys
+query R
+SELECT fill(y) OVER (ORDER BY x)
+FROM (VALUES
+    ((1::UHUGEINT << 127) - (1::UHUGEINT << 100), 100::DOUBLE),
+    (1::UHUGEINT << 127, NULL::DOUBLE),
+    ((1::UHUGEINT << 127) + (1::UHUGEINT << 100), 200::DOUBLE)
+) t(x, y)
+QUALIFY y IS NULL;
+----
+150
+
 foreach type tinyint smallint integer bigint hugeint utinyint usmallint uinteger ubigint uhugeint float double
 
 query II
