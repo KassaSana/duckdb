@@ -68,6 +68,46 @@ TEST_CASE("Test the database instance cache in the C API with a connection that 
 	TestDeleteFile(path);
 }
 
+TEST_CASE("C API instance cache compares startup settings by value", "[capi]") {
+	auto cache = duckdb_create_instance_cache();
+	auto path = TestCreatePath("cache_settings.db");
+	duckdb_config config;
+	REQUIRE(duckdb_create_config(&config) == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "threads", "2") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "worker_threads", "3") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "access_mode", "read_write") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "memory_limit", "1GB") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "preserve_insertion_order", "true") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "temp_directory", "Client") == DuckDBSuccess);
+	duckdb_database db = nullptr;
+	REQUIRE(duckdb_get_or_create_from_cache(cache, path.c_str(), &db, config, nullptr) == DuckDBSuccess);
+	duckdb_destroy_config(&config);
+
+	REQUIRE(duckdb_create_config(&config) == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "threads", "03") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "access_mode", "READ_WRITE") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "max_memory", "1gb") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "preserve_insertion_order", "True") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "temp_directory", "Client") == DuckDBSuccess);
+	auto check_open = [&](duckdb_state expected) {
+		duckdb_database other = nullptr;
+		auto state = duckdb_get_or_create_from_cache(cache, path.c_str(), &other, config, nullptr);
+		duckdb_close(&other);
+		CHECK(state == expected);
+	};
+	check_open(DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "temp_directory", "client") == DuckDBSuccess);
+	check_open(DuckDBError);
+	REQUIRE(duckdb_set_config(config, "temp_directory", "Client") == DuckDBSuccess);
+	REQUIRE(duckdb_set_config(config, "threads", "2") == DuckDBSuccess);
+	check_open(DuckDBError);
+
+	duckdb_destroy_config(&config);
+	duckdb_close(&db);
+	duckdb_destroy_instance_cache(&cache);
+	TestDeleteFile(path);
+}
+
 TEST_CASE("Test the database instance cache in the C API with a null path", "[capi]") {
 	auto instance_cache = duckdb_create_instance_cache();
 	duckdb_database db;

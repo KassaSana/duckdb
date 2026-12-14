@@ -2,6 +2,7 @@
 #include "duckdb/main/config.hpp"
 #include "duckdb/common/types/value.hpp"
 #include "duckdb/main/extension_helper.hpp"
+#include "duckdb/main/settings.hpp"
 
 using duckdb::DBConfig;
 using duckdb::Value;
@@ -74,7 +75,20 @@ duckdb_state duckdb_set_config(duckdb_config config, const char *name, const cha
 
 	try {
 		auto db_config = (DBConfig *)config;
-		db_config->SetOptionByName(name, Value(option));
+		auto setting = DBConfig::GetOptionByName(name);
+		if (!setting) {
+			db_config->SetOptionByName(name, Value(option));
+			return DuckDBSuccess;
+		}
+
+		// Record aliases in application order so the cache compares the last value supplied.
+		duckdb::Identifier key(setting->name);
+		auto value = Value(option).DefaultCastAs(DBConfig::ParseLogicalType(setting->parameter_type));
+		db_config->SetOption(*setting, value);
+		if (key == duckdb::AccessModeSetting::Name || key == duckdb::MaxMemorySetting::Name) {
+			value = Value(duckdb::StringUtil::Lower(option));
+		}
+		db_config->options.user_options[key] = std::move(value);
 	} catch (...) {
 		return DuckDBError;
 	}
