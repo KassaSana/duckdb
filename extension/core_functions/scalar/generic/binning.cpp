@@ -377,6 +377,11 @@ struct EquiWidthBinsTimestamp {
 		                       (max_minute - min_minute) * Interval::MICROS_PER_MINUTE +
 		                       (max_sec - min_sec) * Interval::MICROS_PER_SEC + (max_micros - min_micros);
 
+		// A partial month across a month boundary can span more or fewer days than the 30-day approximation.
+		if (interval_diff.months == 1 && interval_diff.days < 0) {
+			interval_diff = Interval::GetDifference(input_max, input_min);
+		}
+
 		double step_months = static_cast<double>(interval_diff.months) / static_cast<double>(bin_count);
 		double step_days = static_cast<double>(interval_diff.days) / static_cast<int32_t>(bin_count);
 		double step_micros = static_cast<double>(interval_diff.micros) / static_cast<double>(bin_count);

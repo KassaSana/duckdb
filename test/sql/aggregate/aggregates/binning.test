@@ -293,6 +293,17 @@ select equi_width_bins(timestamp '2024-06-21 15:00:00', timestamp '2024-06-22 9:
 ----
 ['2024-06-21 19:30:00', '2024-06-22 00:00:00', '2024-06-22 04:30:00', '2024-06-22 09:00:00']
 
+# Two hours spanning a month boundary should give four half-hour bins
+query I
+SELECT equi_width_bins(timestamp '2024-01-31 23:00:00', timestamp '2024-02-01 01:00:00', 4, true);
+----
+['2024-01-31 23:30:00', '2024-02-01 00:00:00', '2024-02-01 00:30:00', '2024-02-01 01:00:00']
+
+query I
+SELECT equi_width_bins(timestamp '2024-02-29 23:00:00', timestamp '2024-03-01 01:00:00', 4, true);
+----
+['2024-02-29 23:30:00', '2024-03-01 00:00:00', '2024-03-01 00:30:00', '2024-03-01 01:00:00']
+
 # difference is more than one month, but step size is less than one month
 query I
 select equi_width_bins(timestamp '2024-06-21 15:00:00', timestamp '2024-07-21 9:00:00', 4, true);
