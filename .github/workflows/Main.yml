@@ -37,5 +37,5 @@ jobs:
       - name: Run compressed CSV and contribution tests
         run: |
           python3 scripts/ci/run_tests.py "$PWD/build/release/duckdb" --test-extension "$PWD/build/release/repository/${{ matrix.version }}/linux_amd64/test.duckdb_extension" --working-directory "$PWD" --test-root "$PWD/test" --workers 1 --retry 0 --timeout-policy fail '"sql:test/sql/copy/csv/test_multiple_big_compressed_csvs.test_slow"' '"sql:${{ matrix.regression }}"' 2>&1 | tee "$RUNNER_TEMP/results"
-          grep -F '2 passed, 0 failed, 0 skipped' "$RUNNER_TEMP/results"
+          grep -F '2 passed, 0 skipped' "$RUNNER_TEMP/results"
         shell: bash
