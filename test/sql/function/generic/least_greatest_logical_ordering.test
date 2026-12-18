@@ -1,0 +1,157 @@
+# name: test/sql/function/generic/least_greatest_logical_ordering.test
+# description: Test least/greatest logical ordering for BIT, collated VARCHAR, and VARIANT
+# group: [generic]
+
+# BIT: constant inputs, NULLs, single argument, varying bit lengths
+query TTTT
+SELECT least('10'::BIT, '0'::BIT)::VARCHAR,
+       greatest('10'::BIT, '0'::BIT)::VARCHAR,
+       least('0'::BIT, '00'::BIT)::VARCHAR,
+       greatest('0'::BIT, '00'::BIT)::VARCHAR
+----
+0	10	0	00
+
+query TTTT
+SELECT least('10'::BIT),
+       greatest(NULL::BIT),
+       least(NULL::BIT, '10'::BIT, '0'::BIT)::VARCHAR,
+       greatest('0'::BIT, NULL::BIT, '10'::BIT)::VARCHAR
+----
+10	NULL	0	10
+
+# BIT: table rows with NULLs and 3 arguments, verified against CASE WHEN
+statement ok
+CREATE TABLE bit_t AS
+SELECT * FROM (VALUES
+	(1, '10'::BIT, '0'::BIT, '1'::BIT),
+	(2, '01'::BIT, '001'::BIT, '100'::BIT),
+	(3, NULL::BIT, '10'::BIT, '0'::BIT),
+	(4, '11'::BIT, NULL::BIT, NULL::BIT),
+	(5, NULL::BIT, NULL::BIT, NULL::BIT)
+) t(id, a, b, c)
+
+query ITTTT
+SELECT id,
+       least(a, b)::VARCHAR,
+       greatest(a, b)::VARCHAR,
+       least(a, b, c)::VARCHAR,
+       greatest(a, b, c)::VARCHAR
+FROM bit_t ORDER BY id
+----
+1	0	10	0	10
+2	001	01	001	100
+3	10	10	0	10
+4	11	11	11	11
+5	NULL	NULL	NULL	NULL
+
+query I
+SELECT count(*) FROM bit_t
+WHERE least(a, b) IS DISTINCT FROM (CASE WHEN a IS NULL THEN b WHEN b IS NULL THEN a WHEN b < a THEN b ELSE a END)
+   OR greatest(a, b) IS DISTINCT FROM (CASE WHEN a IS NULL THEN b WHEN b IS NULL THEN a WHEN b > a THEN b ELSE a END)
+----
+0
+
+# Collated VARCHAR: explicit NOCASE and NOACCENT.NOCASE, preserving original casing
+query TTTT
+SELECT least('a' COLLATE NOCASE, 'B' COLLATE NOCASE)::VARCHAR,
+       greatest('a' COLLATE NOCASE, 'B' COLLATE NOCASE)::VARCHAR,
+       least('a' COLLATE NOCASE, 'B')::VARCHAR,
+       greatest('a' COLLATE NOCASE, 'B')::VARCHAR
+----
+a	B	a	B
+
+query TT
+SELECT least('é' COLLATE NOACCENT.NOCASE, 'F' COLLATE NOACCENT.NOCASE)::VARCHAR,
+       greatest('é' COLLATE NOACCENT.NOCASE, 'F' COLLATE NOACCENT.NOCASE)::VARCHAR
+----
+é	F
+
+statement ok
+CREATE TABLE str_t (id INT, a VARCHAR COLLATE NOCASE, b VARCHAR COLLATE NOCASE)
+
+statement ok
+INSERT INTO str_t VALUES
+	(1, 'a', 'B'),
+	(2, 'Z', 'm'),
+	(3, NULL, 'b'),
+	(4, 'c', NULL),
+	(5, NULL, NULL)
+
+query ITT
+SELECT id, least(a, b)::VARCHAR, greatest(a, b)::VARCHAR FROM str_t ORDER BY id
+----
+1	a	B
+2	m	Z
+3	b	b
+4	c	c
+5	NULL	NULL
+
+query I
+SELECT count(*) FROM str_t
+WHERE least(a, b) IS DISTINCT FROM (CASE WHEN a IS NULL THEN b WHEN b IS NULL THEN a WHEN b < a THEN b ELSE a END)
+   OR greatest(a, b) IS DISTINCT FROM (CASE WHEN a IS NULL THEN b WHEN b IS NULL THEN a WHEN b > a THEN b ELSE a END)
+----
+0
+
+# Collated VARCHAR via session default_collation
+statement ok
+SET default_collation='NOCASE'
+
+query TT
+SELECT least('a', 'B'), greatest('a', 'B')
+----
+a	B
+
+statement ok
+RESET default_collation
+
+# VARIANT: mixed numeric and heterogeneous types
+query TTTT
+SELECT least(100::INT::VARIANT, (-5)::BIGINT::VARIANT)::VARCHAR,
+       greatest(100::INT::VARIANT, (-5)::BIGINT::VARIANT)::VARCHAR,
+       least(NULL::VARIANT, 100::INT::VARIANT, (-5)::BIGINT::VARIANT)::VARCHAR,
+       greatest(NULL::VARIANT, 100::INT::VARIANT, (-5)::BIGINT::VARIANT)::VARCHAR
+----
+-5	100	-5	100
+
+statement ok
+CREATE TABLE var_t (id INT, a VARIANT, b VARIANT)
+
+statement ok
+INSERT INTO var_t VALUES
+	(1, 100::INT::VARIANT, (-5)::BIGINT::VARIANT),
+	(2, 2.5::DOUBLE::VARIANT, 3::INT::VARIANT),
+	(3, 'b'::VARCHAR::VARIANT, 'a'::VARCHAR::VARIANT),
+	(4, NULL::VARIANT, 42::INT::VARIANT),
+	(5, NULL::VARIANT, NULL::VARIANT)
+
+query ITT
+SELECT id, least(a, b)::VARCHAR, greatest(a, b)::VARCHAR FROM var_t ORDER BY id
+----
+1	-5	100
+2	3	2.5
+3	a	b
+4	42	42
+5	NULL	NULL
+
+query I
+SELECT count(*) FROM var_t
+WHERE least(a, b) IS DISTINCT FROM (CASE WHEN a IS NULL THEN b WHEN b IS NULL THEN a WHEN b < a THEN b ELSE a END)
+   OR greatest(a, b) IS DISTINCT FROM (CASE WHEN a IS NULL THEN b WHEN b IS NULL THEN a WHEN b > a THEN b ELSE a END)
+----
+0
+
+# Nested STRUCT and LIST containing BIT, collated VARCHAR, and VARIANT
+query TTT
+SELECT least({'x': '10'::BIT}, {'x': '0'::BIT})::VARCHAR,
+       least({'x': 'a' COLLATE NOCASE}, {'x': 'B' COLLATE NOCASE})::VARCHAR,
+       least({'x': 100::INT::VARIANT}, {'x': (-5)::BIGINT::VARIANT})::VARCHAR
+----
+{'x': 0}	{'x': a}	{'x': -5}
+
+query TTT
+SELECT greatest(['10'::BIT], ['0'::BIT])::VARCHAR,
+       greatest(['a' COLLATE NOCASE], ['B' COLLATE NOCASE])::VARCHAR,
+       greatest([100::INT::VARIANT], [(-5)::BIGINT::VARIANT])::VARCHAR
+----
+[10]	[B]	[100]

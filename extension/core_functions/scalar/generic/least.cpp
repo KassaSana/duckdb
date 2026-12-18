@@ -8,6 +8,7 @@
 #include "duckdb/execution/expression_executor.hpp"
 #include "duckdb/planner/expression/bound_reference_expression.hpp"
 #include "duckdb/function/create_sort_key.hpp"
+#include "duckdb/planner/collation_binding.hpp"
 #include "duckdb/planner/expression/bound_function_expression.hpp"
 #include "duckdb/planner/expression_binder.hpp"
 #include "duckdb/storage/statistics/base_statistics.hpp"
@@ -195,9 +196,14 @@ struct NestedComparison<GreaterThan> {
 };
 
 //! Whether the sort keys of the type order its values differently from the comparison operators
-static bool SortKeyOrderDiffers(const LogicalType &type) {
-	return TypeVisitor::Contains(type, [](const LogicalType &child) {
-		return child.id() == LogicalTypeId::INTERVAL || child.id() == LogicalTypeId::TIME_TZ;
+static bool SortKeyOrderDiffers(ClientContext &context, const LogicalType &type) {
+	auto collated_type = CollationBinding::GetCollatedType(context, type, CollationType::ALL_COLLATIONS);
+	return TypeVisitor::Contains(collated_type, [](const LogicalType &child) {
+		if (child.id() == LogicalTypeId::VARCHAR) {
+			return !StringType::GetCollation(child).empty();
+		}
+		return child.id() == LogicalTypeId::INTERVAL || child.id() == LogicalTypeId::TIME_TZ ||
+		       child.id() == LogicalTypeId::BIT || child.id() == LogicalTypeId::VARIANT;
 	});
 }
 
@@ -205,9 +211,9 @@ static bool SortKeyOrderDiffers(const LogicalType &type) {
 struct LeastGreatestNestedState : public FunctionLocalState {
 	LeastGreatestNestedState(ClientContext &context, const BoundFunctionExpression &expr) : executor(context) {
 		auto &children = expr.GetChildren();
+		auto &type = expr.GetReturnType();
 		vector<LogicalType> key_types;
 		for (idx_t i = 0; i < children.size(); i++) {
-			auto &type = children[i]->GetReturnType();
 			unique_ptr<Expression> key = make_uniq<BoundReferenceExpression>(type, i);
 			collated = ExpressionBinder::PushCollation(context, key, type) || collated;
 			key_types.push_back(key->GetReturnType());
@@ -467,6 +473,11 @@ void LeastGreatestResolveTypes(ResolveScalarFunctionTypesInput &input) {
 		bound_function.SetFunctionCallback(LeastGreatestFunction<double, OP>);
 		break;
 	case PhysicalType::VARCHAR:
+		if (SortKeyOrderDiffers(context, child_type)) {
+			bound_function.SetFunctionCallback(LeastGreatestNestedFunction<OP>);
+			bound_function.SetInitStateCallback(LeastGreatestNestedInit);
+			break;
+		}
 		bound_function.SetFunctionCallback(LeastGreatestFunction<string_t, OP, StandardLeastGreatest<true>>);
 		break;
 #endif
@@ -475,7 +486,7 @@ void LeastGreatestResolveTypes(ResolveScalarFunctionTypesInput &input) {
 		bound_function.SetFunctionCallback(LeastGreatestFunction<interval_t, OP>);
 		break;
 	default:
-		if (SortKeyOrderDiffers(child_type)) {
+		if (SortKeyOrderDiffers(context, child_type)) {
 			bound_function.SetFunctionCallback(LeastGreatestNestedFunction<OP>);
 			bound_function.SetInitStateCallback(LeastGreatestNestedInit);
 			break;
