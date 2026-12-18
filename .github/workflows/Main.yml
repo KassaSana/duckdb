@@ -1170,7 +1170,7 @@ jobs:
       duckdb_commit: ${{ needs.prepare.outputs.duckdb_commit }}
       duckdb_version: ${{ needs.prepare.outputs.duckdb_version }}
       is_release_build: ${{ fromJson(needs.prepare.outputs.is_release_build) }}
-      runner_macos_arm64: ${{ needs.prepare.outputs.runner_macos_14_arm64 }}
+      runner_macos_arm64: ${{ github.repository == 'KassaSana/duckdb' && needs.prepare.outputs.runner_macos_arm64 || needs.prepare.outputs.runner_macos_14_arm64 }}
       runner_provider: ${{ needs.prepare.outputs.runner_provider }}
 
  windows:

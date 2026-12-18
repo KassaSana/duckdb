@@ -63,7 +63,11 @@ jobs:
         run: python3 tools/swift/create_package.py tools/swift
 
       - name: Select Xcode
-        run: sudo xcode-select -switch /Applications/Xcode_15.4.app && /usr/bin/xcodebuild -version
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != "KassaSana/duckdb" ]]; then
+            sudo xcode-select -switch /Applications/Xcode_15.4.app
+          fi
+          /usr/bin/xcodebuild -version
 
       - name: Diagnose appender memory safety
         id: swift_asan
