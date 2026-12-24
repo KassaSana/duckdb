@@ -33,24 +33,29 @@ struct DateTrunc {
 		UnaryExecutor::Execute<TA, TR>(left, result, UnaryFunction<TA, TR, OP>);
 	}
 
+	//! Truncate down, not towards 0
+	static inline int32_t TruncateYear(int32_t year, int32_t units) {
+		return ((year + (year < 0)) / units - (year < 0)) * units;
+	}
+
 	struct MillenniumOperator {
 		template <class TA, class TR>
 		static inline TR Operation(TA input) {
-			return Date::FromDate((Date::ExtractYear(input) / 1000) * 1000, 1, 1);
+			return Date::FromDate(TruncateYear(Date::ExtractYear(input), 1000), 1, 1);
 		}
 	};
 
 	struct CenturyOperator {
 		template <class TA, class TR>
 		static inline TR Operation(TA input) {
-			return Date::FromDate((Date::ExtractYear(input) / 100) * 100, 1, 1);
+			return Date::FromDate(TruncateYear(Date::ExtractYear(input), 100), 1, 1);
 		}
 	};
 
 	struct DecadeOperator {
 		template <class TA, class TR>
 		static inline TR Operation(TA input) {
-			return Date::FromDate((Date::ExtractYear(input) / 10) * 10, 1, 1);
+			return Date::FromDate(TruncateYear(Date::ExtractYear(input), 10), 1, 1);
 		}
 	};
 

@@ -121,17 +121,17 @@ SELECT count(*) FROM eras WHERE date_trunc('era', x) >= TIMESTAMPTZ '0001-01-01 
 ----
 1
 
-# truncating years before the common era rounds towards zero
+# truncating years before the common era rounds down
 statement ok
 CREATE TABLE b AS SELECT * FROM (VALUES (TIMESTAMP '0151-06-01 (BC)'), (TIMESTAMP '0050-01-01')) t(x);
 
 query I
 SELECT count(*) FROM b WHERE date_trunc('century', x) >= TIMESTAMP '0101-01-01 (BC)';
 ----
-2
+1
 
 query I
-SELECT count(*) FROM b WHERE date_trunc('century', x) = TIMESTAMP '0101-01-01 (BC)';
+SELECT count(*) FROM b WHERE date_trunc('century', x) = TIMESTAMP '0201-01-01 (BC)';
 ----
 1
 

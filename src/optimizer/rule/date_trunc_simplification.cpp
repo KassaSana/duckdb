@@ -14,7 +14,6 @@
 #include "duckdb/optimizer/matcher/expression_matcher.hpp"
 #include "duckdb/optimizer/expression_rewriter.hpp"
 #include "duckdb/common/enums/date_part_specifier.hpp"
-#include "duckdb/common/types/date.hpp"
 #include "duckdb/function/function.hpp"
 #include "duckdb/function/function_binder.hpp"
 
@@ -37,11 +36,6 @@ DateTruncSimplificationRule::DateTruncSimplificationRule(ExpressionRewriter &rew
 	op->policy = SetMatcher::Policy::UNORDERED;
 
 	root = std::move(op);
-}
-
-static bool TruncatesYearsTowardsZero(DatePartSpecifier part) {
-	return part == DatePartSpecifier::DECADE || part == DatePartSpecifier::CENTURY ||
-	       part == DatePartSpecifier::MILLENNIUM;
 }
 
 static bool TruncatesToDays(DatePartSpecifier part) {
@@ -93,18 +87,6 @@ static unique_ptr<Expression> CopyColumnWithType(ExpressionRewriter &rewriter,
 		column = BoundCastExpression::AddCastToType(rewriter.context, std::move(column), return_type, try_cast);
 	}
 	return column;
-}
-
-static bool IsAfterFirstYear(const Value &value) {
-	if (value.IsNull()) {
-		return true;
-	}
-	auto date_value = value.DefaultTryCastAs(LogicalType::DATE);
-	if (!date_value || date_value->IsNull()) {
-		return false;
-	}
-	// leave a margin for time zones
-	return Date::ExtractYear(date_value->GetValue<date_t>()) > 1;
 }
 
 unique_ptr<Expression> DateTruncSimplificationRule::Apply(LogicalOperator &op, vector<reference<Expression>> &bindings,
@@ -163,12 +145,6 @@ unique_ptr<Expression> DateTruncSimplificationRule::Apply(LogicalOperator &op, v
 	// Truncating a time zone aware timestamp to a minute or longer can cross a UTC offset change, so keep the
 	// comparison.
 	if (TruncatesInSessionTimeZone(column_part.GetReturnType().id()) && !TruncatesToSecondOrFiner(part)) {
-		return nullptr;
-	}
-
-	// Truncating to decades, centuries or millennia does not round years before the common era towards the past
-	// (e.g. 150 BC truncates to 100 BC), so the rewrite below is only valid for constants after that
-	if (TruncatesYearsTowardsZero(part) && !IsAfterFirstYear(rhs.GetValue())) {
 		return nullptr;
 	}
 

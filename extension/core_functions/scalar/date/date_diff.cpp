@@ -64,21 +64,21 @@ struct DateDiff {
 	struct DecadeOperator {
 		template <class TA, class TB, class TR>
 		static inline TR Operation(TA startdate, TB enddate) {
-			return Date::ExtractYear(enddate) / 10 - Date::ExtractYear(startdate) / 10;
+			return Diff(Date::ExtractYear(startdate), Date::ExtractYear(enddate), 10);
 		}
 	};
 
 	struct CenturyOperator {
 		template <class TA, class TB, class TR>
 		static inline TR Operation(TA startdate, TB enddate) {
-			return Date::ExtractYear(enddate) / 100 - Date::ExtractYear(startdate) / 100;
+			return Diff(Date::ExtractYear(startdate), Date::ExtractYear(enddate), 100);
 		}
 	};
 
 	struct MilleniumOperator {
 		template <class TA, class TB, class TR>
 		static inline TR Operation(TA startdate, TB enddate) {
-			return Date::ExtractYear(enddate) / 1000 - Date::ExtractYear(startdate) / 1000;
+			return Diff(Date::ExtractYear(startdate), Date::ExtractYear(enddate), 1000);
 		}
 	};
 
@@ -90,8 +90,7 @@ struct DateDiff {
 			int32_t end_year, end_month, end_day;
 			Date::Convert(enddate, end_year, end_month, end_day);
 
-			return (end_year * 12 + end_month - 1) / Interval::MONTHS_PER_QUARTER -
-			       (start_year * 12 + start_month - 1) / Interval::MONTHS_PER_QUARTER;
+			return Diff(start_year * 12 + start_month - 1, end_year * 12 + end_month - 1, Interval::MONTHS_PER_QUARTER);
 		}
 	};
 
