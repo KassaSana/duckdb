@@ -322,3 +322,39 @@ query T
 SELECT json_deep_merge('{"a":1,"b":2}', '{"a":null}')
 ----
 {"a":1,"b":2}
+
+# Duplicate patch keys: the original is replaced if any of the values is not null, regardless of their order
+query T
+SELECT json_deep_merge('{"a": 1}', '{"a": null, "a": 2}')
+----
+{"a":2}
+
+query T
+SELECT json_deep_merge('{"a": 1}', '{"a": 2, "a": null}')
+----
+{"a":2}
+
+query T
+SELECT json_deep_merge('{"a": 1, "b": 3}', '{"a": null, "b": null, "a": null}')
+----
+{"a":1,"b":3}
+
+query T
+SELECT json_deep_merge('{"o": {"a": 1, "b": 3}}', '{"o": {"a": null, "a": 2}}')
+----
+{"o":{"b":3,"a":2}}
+
+query T
+SELECT json_deep_merge('{"o": {"a": 1}}', '{"o": null, "o": {"b": 2}}')
+----
+{"o":{"a":1,"b":2}}
+
+query T
+SELECT json_deep_merge('{"a": 1}', '{"a": null, "a": 2}', '{"b": 3}')
+----
+{"a":2,"b":3}
+
+query T
+SELECT json_deep_merge('{"a": 1, "": 3}', '{"\u0061": null, "": null, "a": {}, "": 4}')
+----
+{"a":{},"":4}

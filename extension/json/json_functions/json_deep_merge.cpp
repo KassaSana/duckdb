@@ -4,6 +4,20 @@
 
 namespace duckdb {
 
+//! Whether obj has a non-null value for key - a key can occur more than once
+static bool HasNonNullValue(yyjson_mut_val *obj, yyjson_mut_val *search_key) {
+	idx_t idx, max;
+	yyjson_mut_val *key, *val;
+	// NOLINTNEXTLINE(cppcoreguidelines-pro-type-cstyle-cast): yyjson iteration macro
+	yyjson_mut_obj_foreach(obj, idx, max, key, val) {
+		if (!unsafe_yyjson_is_null(val) &&
+		    unsafe_yyjson_equals_strn(key, unsafe_yyjson_get_str(search_key), unsafe_yyjson_get_len(search_key))) {
+			return true;
+		}
+	}
+	return false;
+}
+
 //! Coalescing deep merge: null in patch means "absent/unknown", keeps the original value.
 //! Non-null patch values overwrite.
 static yyjson_mut_val *DeepMerge(yyjson_mut_doc *doc, yyjson_mut_val *orig_root, yyjson_mut_val *patch_root) {
@@ -32,15 +46,13 @@ static yyjson_mut_val *DeepMerge(yyjson_mut_doc *doc, yyjson_mut_val *orig_root,
 
 		auto builder = nodes.builder;
 
-		// Copy orig keys not in patch or where patch value is null
+		// Copy orig keys that have no non-null value in patch
 		{
 			idx_t idx, max;
 			yyjson_mut_val *key, *orig_val;
 			// NOLINTNEXTLINE(cppcoreguidelines-pro-type-cstyle-cast): yyjson iteration macro
 			yyjson_mut_obj_foreach(nodes.orig_node, idx, max, key, orig_val) {
-				auto patch_val =
-				    yyjson_mut_obj_getn(nodes.patch_node, unsafe_yyjson_get_str(key), unsafe_yyjson_get_len(key));
-				if (!patch_val || unsafe_yyjson_is_null(patch_val)) {
+				if (!HasNonNullValue(nodes.patch_node, key)) {
 					auto mut_key = JSONCommon::MutValMutCopy(doc, key);
 					auto mut_val = JSONCommon::MutValMutCopy(doc, orig_val);
 					yyjson_mut_obj_add(builder, mut_key, mut_val);
